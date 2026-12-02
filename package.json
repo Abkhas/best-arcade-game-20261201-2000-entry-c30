@@ -1,0 +1,21 @@
+{
+  "name": "harbour-reel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "HARBOUR REEL — hold the line, fight the dark, release at the gold.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "tsc": "tsc -p tsconfig.json",
+    "sim": "node src/sim.ts",
+    "shots": "node main.ts",
+    "playtest": "node scripts/playtest.mjs",
+    "checks": "node scripts/checks.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.2"
+  }
+}
