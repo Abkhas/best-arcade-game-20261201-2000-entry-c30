@@ -1,10 +1,13 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+const DOSSIER_SHA = '763a13c41a147e1cba94750523000c9a19c062aee8934f4c519e070bc3153b2b';
 const results = [];
 let current = '';
 
@@ -53,7 +56,12 @@ const REQUIRED_FILES = [
   'src/game/render/hud.ts',
   'src/game/render/fx.ts',
   'src/game/render/frame.ts',
-  'dist/index.html'
+  'dist/index.html',
+  'game/index.html',
+  'screenshots/shot-cover.jpg',
+  'screenshots/shot-fight.jpg',
+  'screenshots/shot-boss.jpg',
+  'screenshots/shot-gameover.jpg'
 ];
 
 await check('split source and built game exist', () => {
@@ -176,35 +184,54 @@ await check('every shot keeps score equal to its ledger', () => {
   return '4 shots, ledger exact';
 });
 
-await check('dossier matches the four live-canvas shots', async () => {
-  const dossierRaw = await readFile(join(ROOT, 'out/dossier.json'));
-  const dossier = JSON.parse(dossierRaw.toString('utf8'));
-  ok(dossier.game === 'HARBOUR REEL' && dossier.verb === 'REEL', 'identity');
-  ok(dossier.waves === 300 && dossier.species === 64, 'scale');
-  ok(dossier.canvas[0] === 1280 && dossier.canvas[1] === 800, 'canvas');
-  ok(Array.isArray(dossier.shots) && dossier.shots.length === 4, 'shot count');
-  ok(dossier.shots.map((shot) => shot.id).join(',') === shots.SHOT_IDS.join(','), 'shot order');
-  ok(dossier.images.includes('live Chromium canvas'), 'must name the live canvas source');
-  for (const shot of dossier.shots) {
-    const bytes = await readFile(join(ROOT, 'out', shot.file));
-    ok(shot.width === 1280 && shot.height === 800, `${shot.id} size`);
-    ok(bytes.length <= 256 * 1024, `${shot.id} exceeds 256 KiB`);
-    ok(shot.bytes === bytes.length, `${shot.id} byte count`);
-    const hash = createHash('sha256').update(bytes).digest('hex');
-    ok(hash === shot.sha256, `${shot.id} sha256`);
+await check('artifact harness reproduces the four live-canvas shots', async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'harbour-check-'));
+  try {
+    const output = join(temp, 'output');
+    const run = spawnSync(process.execPath, [join(ROOT, 'main.ts')], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, MAKEFUN_OUTPUT_DIR: output }
+    });
+    ok(run.status === 0, `main.ts exited ${run.status}: ${run.stderr}`);
+    const dossierRaw = await readFile(join(output, 'dossier.json'));
+    const dossier = JSON.parse(dossierRaw.toString('utf8'));
+    ok(createHash('sha256').update(dossierRaw).digest('hex') === DOSSIER_SHA, 'dossier sha256');
+    ok(dossier.game === 'HARBOUR REEL' && dossier.verb === 'REEL', 'identity');
+    ok(dossier.waves === 300 && dossier.species === 64, 'scale');
+    ok(dossier.canvas[0] === 1280 && dossier.canvas[1] === 800, 'canvas');
+    ok(Array.isArray(dossier.shots) && dossier.shots.length === 4, 'shot count');
+    ok(dossier.shots.map((shot) => shot.id).join(',') === shots.SHOT_IDS.join(','), 'shot order');
+    ok(dossier.images.includes('live Chromium canvas'), 'must name the live canvas source');
+    ok(existsSync(join(output, 'game/index.html')), 'output has no game/index.html');
+    for (const shot of dossier.shots) {
+      const path = join(output, 'screenshots', shot.file);
+      const bytes = await readFile(path);
+      const source = await readFile(join(ROOT, 'screenshots', shot.file));
+      ok(bytes.equals(source), `${shot.id} copy differs from committed shot`);
+      ok(shot.width === 1280 && shot.height === 800, `${shot.id} size`);
+      ok(bytes.length <= 256 * 1024, `${shot.id} exceeds 256 KiB`);
+      ok(shot.bytes === bytes.length, `${shot.id} byte count`);
+      const hash = createHash('sha256').update(bytes).digest('hex');
+      ok(hash === shot.sha256, `${shot.id} sha256`);
+    }
+    return `${dossierRaw.length} byte dossier, 4 hashes verified`;
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
   }
-  return `${dossierRaw.length} byte dossier, 4 hashes verified`;
 });
 
 await check('bundle is standalone and free of runtime packages', async () => {
   ok(pkg.dependencies === undefined || Object.keys(pkg.dependencies).length === 0, 'runtime dependencies');
-  const html = await readFile(join(ROOT, 'dist/index.html'), 'utf8');
+  const html = await readFile(join(ROOT, 'game/index.html'), 'utf8');
   ok(html.length > 50_000, `bundle too small: ${html.length}`);
   ok(/<canvas\b/.test(html), 'no canvas');
   ok(!/<script[^>]+\bsrc=/i.test(html), 'external script tag');
   ok(!/https?:\/\//.test(html), 'remote URL in bundle');
   ok(html.includes('HARBOUR') && html.includes('LEVIATHAN'), 'bundle identity');
-  return `${html.length} bytes, no remote code`;
+  const mainSource = await readFile(join(ROOT, 'main.ts'), 'utf8');
+  ok(!/\bspawn(Sync)?\b|remote-debugging|puppeteer|playwright|\bCDP\b/.test(mainSource), 'main.ts launches a browser');
+  return `${html.length} bytes, no remote code, Node-only harness`;
 });
 
 const failed = results.filter((result) => !result).length;

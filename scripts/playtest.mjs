@@ -64,7 +64,7 @@ async function startBrowser(profile) {
       '--remote-debugging-port=0',
       `--user-data-dir=${profile}`,
       '--allow-file-access-from-files',
-      pathToFileURL(join(ROOT, 'dist/index.html')).href
+      pathToFileURL(join(ROOT, 'game/index.html')).href
     ],
     { stdio: 'ignore', windowsHide: true }
   );

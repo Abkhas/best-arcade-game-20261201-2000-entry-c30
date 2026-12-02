@@ -10,7 +10,7 @@ A night-harbour arcade game. Hold the line, fight the dark, let go at the gold.
 
 ## Play
 
-Open `dist/index.html`, or serve the repository root.
+Open `game/index.html` (the standalone build), or serve the repository root.
 
 - Hold `Space`, `ArrowUp`, `W`, or the pointer to reel.
 - Release in the gold band (`0.80–0.94`) for a perfect bank; a good release above `0.45` still pays.
@@ -25,10 +25,12 @@ Open `dist/index.html`, or serve the repository root.
 | `src/game/render/` | scene, creatures, HUD, effects, frame composition |
 | `src/browser/main.ts` | canvas boot, input, animation loop, debug hooks |
 | `src/sim.ts` | headless logic and 600-frame simulation |
-| `main.ts` | live Chromium capture and dossier writer |
+| `main.ts` | Node-only artifact harness: copies game and shots, validates them, writes the dossier |
+| `game/index.html` | committed standalone game copied into every output |
+| `screenshots/` | four committed, reviewed shots copied into every output |
 | `scripts/checks.mjs` | eight static and logic gates |
 | `scripts/playtest.mjs` | real Chrome input playtest |
-| `scripts/verify.mjs` | full build, capture, determinism, and grader-copy verification |
+| `scripts/verify.mjs` | full build, artifact, determinism, and grader-copy verification |
 
 ## Commands
 
@@ -42,7 +44,7 @@ MAKEFUN_OUTPUT_DIR=out node main.ts
 npm run verify
 ```
 
-The four shots are captured only from the live 1280×800 canvas as JPEG (`toDataURL('image/jpeg', 0.92)`): `cover`, `fight`, `boss`, `gameover`.
+The four shots (`cover`, `fight`, `boss`, `gameover`) are committed in `screenshots/` and were captured from the live 1280×800 canvas as JPEG (`toDataURL('image/jpeg', 0.92)`). At run time `main.ts` only copies the committed game and shots into the output and writes `dossier.json`; it never launches a browser. `out/` is generated build output and is ignored by git.
 
 ## Anchor
 

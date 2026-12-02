@@ -1,0 +1,3 @@
+# Standalone builds must survive checkout byte-for-byte.
+game/index.html -text
+dist/index.html -text
